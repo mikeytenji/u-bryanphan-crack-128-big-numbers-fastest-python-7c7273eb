@@ -28,9 +28,10 @@ def is_prime(n):
     d >>= r
     nm1 = n - 1
     for a in bases:
-        a %= n
-        if a == 0:
-            continue
+        if a >= n:
+            a %= n
+            if a == 0:
+                continue
         x = pow(a, d, n)
         if x == 1 or x == nm1:
             continue
