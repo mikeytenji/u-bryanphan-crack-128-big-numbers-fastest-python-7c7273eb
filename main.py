@@ -13,7 +13,8 @@ def sieve(limit):
     flags[0:2] = b"\x00\x00"
     for i in range(2, isqrt(limit) + 1):
         if flags[i]:
-            flags[i * i::i] = b"\x00" * len(flags[i * i::i])
+            start = i * i
+            flags[start::i] = b"\x00" * ((limit - start) // i + 1)
     return [i for i in range(limit + 1) if flags[i]]
 
 
@@ -36,12 +37,12 @@ def jacobi(a, n):
     a %= n
     result = 1
     while a:
-        while a % 2 == 0:
-            a //= 2
-            if n % 8 in (3, 5):
+        while not a & 1:
+            a >>= 1
+            if n & 7 in (3, 5):
                 result = -result
         a, n = n, a
-        if a % 4 == 3 and n % 4 == 3:
+        if a & 3 == 3 and n & 3 == 3:
             result = -result
         a %= n
     return result if n == 1 else 0
@@ -136,11 +137,12 @@ _prime_cache = {}
 
 
 def is_prime_cached(n):
-    verdict = _prime_cache.get(n)
-    if verdict is None:
+    try:
+        return _prime_cache[n]
+    except KeyError:
         verdict = is_prime(n)
         _prime_cache[n] = verdict
-    return verdict
+        return verdict
 
 
 def rho_plain(n, c):
@@ -161,9 +163,11 @@ def rho_plain(n, c):
                 lim = r - k
                 if lim > 128:
                     lim = 128
+                yy, xx, cc, nn = y, x, c, n
                 for _ in range(lim):
-                    y = (y * y + c) % n
-                    q = q * (x - y) % n
+                    yy = (yy * yy + cc) % nn
+                    q = q * (xx - yy) % nn
+                y = yy
                 g = gcd(q, n)
                 k += 128
             r <<= 1
@@ -205,9 +209,11 @@ def packed_split(ns):
                 if lim > 128:
                     lim = 128
                 q = 1
+                yy, xx, cc, bb = y, x, c, big
                 for _ in range(lim):
-                    y = (y * y + c) % big
-                    q = q * (x - y) % big
+                    yy = (yy * yy + cc) % bb
+                    q = q * (xx - yy) % bb
+                y = yy
                 g = gcd(q, big)
                 if g > 1:
                     remaining = []
@@ -320,11 +326,14 @@ def fermat_probe(m):
     # A few Fermat steps: catches semiprimes with close factors.
     a = isqrt(m) + 1
     d = a * a - m
+    step = 2 * a + 1
+    _isqrt = isqrt
     for _ in range(8):
-        s = isqrt(d)
+        s = _isqrt(d)
         if s * s == d and 1 < a - s:
             return a - s
-        d += 2 * a + 1
+        d += step
+        step += 2
         a += 1
     return 0
 
@@ -348,9 +357,11 @@ def factor_all(nums):
         for owner, n, g in zip(owners, remainders, batch_gcds(remainders)):
             if g > 1:
                 for p in distinct_prime_factors(g):
-                    while n % p == 0:
+                    q, rem = divmod(n, p)
+                    while rem == 0:
                         factors[owner].append(p)
-                        n //= p
+                        n = q
+                        q, rem = divmod(n, p)
             if n > 1:
                 # Invariant: n has no prime factor <= 50000, and
                 # neither does any subfactor produced below.
